@@ -62,6 +62,10 @@ For separate processes, agree on the endpoint name and exact topic. Keep the ser
 
 Use separate feeds and topics for independently released inputs. Use events when every transition matters. When using `Follow`, drop cached input on disconnect and discard work belonging to a previous connection epoch. Commands are never replayed automatically.
 
+### When a subscriber falls behind
+
+Keep polling `recv` even when the UI is idle. Each subscription retains only the latest unread frame and state independently. Ordered events and releases share a bounded queue. As of 1.0.1, a pending call can receive its reply even when that queue is full. If another ordered notification cannot fit, the session closes. Drain queued messages, handle the terminal error and resynchronize from the provider. Never assume an unanswered command was not executed.
+
 ## Transports
 
 | Cargo feature | Transport | Scope |
@@ -88,6 +92,8 @@ UNLinkはUNMF・UNMF/Z・UNAA/Zを使うアプリの移行先として設計し�
 **途中参加で値が届かないとき**　`frame` は購読開始後の新しい入力を待つ。現在値をすぐに届けたい設定には `state` を使う。
 
 **解除が抜けて見えるとき**　`release` の後に新しい姿勢が届くと、最新の姿勢が優先される。解除と復帰を必ず順番に処理する演出には `event` を使う。
+
+**受信が追いつかないとき**　画面を操作していない間も受信を続ける。1.0.1では未読の姿勢と状態をそれぞれ最新値にまとめ、通知と解除の待ち行列が満杯でも命令の応答を受け取れる。さらに通知や解除が届いて上限を超えると切断する。受信済みの分を読み出した後に切断理由を確認し、再接続時に状態を同期し直す。結果が不明な命令を無条件に再送しない。
 
 **LANで見つからないとき**　探索は任意で、既知の接続先へ直接接続できる。探索で見つけた名前だけで相手を信用しない。合言葉を共有する全員が同じ信頼範囲に入る。
 

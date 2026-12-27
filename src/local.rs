@@ -191,13 +191,13 @@ pub fn serve(name: &str, routes: Routes) -> io::Result<Server> {
 	let mut listener = os::Listener::bind(name)?;
 	let routes = Arc::new(routes);
 	let (signal, mut stop) = oneshot::channel();
-	Ok(Server(
+	Ok(Server::new(
 		tokio::spawn(async move {
 			let mut peers = JoinSet::new();
 			loop {
 				tokio::select! {
 					_=&mut stop=>{peers.shutdown().await;return Ok(())},
-					next=listener.accept(),if peers.len()<64=>{
+					next=listener.accept(),if peers.len()<MAX_PEERS=>{
 						let link=match next {
 							Err(e) if matches!(e.kind(),io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted | io::ErrorKind::PermissionDenied)=>continue,
 							other=>other?,
@@ -208,7 +208,7 @@ pub fn serve(name: &str, routes: Routes) -> io::Result<Server> {
 				}
 			}
 		}),
-		Some(signal),
+		signal,
 	))
 }
 /// Wait up to the specified duration for a provider, regardless of startup order.

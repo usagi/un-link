@@ -1,12 +1,14 @@
 //! Explicit QUIC over UDP. All members with the same code form one trust group.
 //! Use separate routes for LAN. A label or address is not an authenticated identity.
 use super::*;
+use crate::wire::*;
 use quinn::{
 	Connection, Endpoint,
 	crypto::rustls::{QuicClientConfig, QuicServerConfig},
 };
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use std::net::SocketAddr;
+use tokio::sync::watch;
 #[path = "code.rs"]
 mod code;
 pub use code::Code;
@@ -132,11 +134,7 @@ impl Credentials {
 	}
 	/// Read-only even if a local table is reused. The bound address includes the actual port if given port zero.
 	pub fn serve(&self, bind: SocketAddr, routes: Routes) -> io::Result<(SocketAddr, Server)> {
-		let mut readonly = routes;
-		for (_, commands) in readonly.0.values_mut() {
-			*commands = None;
-		}
-		self.serve_with_commands(bind, readonly)
+		self.serve_with_commands(bind, routes.without_commands())
 	}
 	/// Explicitly trust every admitted peer (all code holders unless pinned) for the routes with a command sender.
 	/// Validate target and session in the application before acting.
@@ -168,7 +166,7 @@ impl Credentials {
 					}
 					incoming=endpoint.accept()=>{
 						let Some(incoming)=incoming else{return Ok(())};
-						if peers.len()>=64 {incoming.refuse();continue}
+						if peers.len()>=MAX_PEERS {incoming.refuse();continue}
 						let routes=routes.clone();
 						peers.spawn(async move{
 							let link=timeout(DEADLINE,async move{
@@ -183,7 +181,7 @@ impl Credentials {
 				}
 			}
 		});
-		Ok((here, Server(task, Some(signal))))
+		Ok((here, Server::new(task, signal)))
 	}
 	pub async fn subscribe(&self, addr: SocketAddr, topic: &str, wait: Duration) -> io::Result<Subscription> {
 		timeout(wait, async {
