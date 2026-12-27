@@ -1,6 +1,13 @@
 # U.N. Link
 
-**Publish once, subscribe from multiple processes.** UNLink is a Rust library for local IPC and optional QUIC connections. A tracker can send the same motion to two renderers, a dashboard can join later and read the current state, and a controller can request an action. Each consumer has its own subscription. No broker is required.
+[![crates.io](https://img.shields.io/crates/v/un-link.svg)](https://crates.io/crates/un-link)
+[![docs.rs](https://docs.rs/un-link/badge.svg)](https://docs.rs/un-link)
+[![Rust 1.90+](https://img.shields.io/badge/rust-1.90%2B-blue.svg)](https://github.com/usagi/un-link/blob/main/Cargo.toml)
+[![MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/usagi/un-link/blob/main/LICENSE)
+
+**Publish once, subscribe from multiple processes.** One tracker can drive two renderers. Stop the microphone and the avatar’s head can keep moving. A dashboard that joins later can read the current camera setting.
+
+We built UNLink to give U.N. applications one Rust API for motion, state and commands across local IPC and QUIC. The same five delivery rules work on both transports. No broker is required, and the default local transport opens no IP port.
 
 UNLink は、同じPCの複数アプリやLAN上の端末をつなぐRustライブラリだ。たとえば首と口を別々に送れば、マイクを停止しても首の追従を続けられる。標準設定ではIPポートを開かない。[日本語ガイド](#日本語ガイド) · [通信仕様](https://github.com/usagi/un-link/blob/main/docs/protocol.md)
 
@@ -59,15 +66,20 @@ Use separate feeds and topics for independently released inputs. Use events when
 
 | Cargo feature | Transport | Scope |
 | --- | --- | --- |
-| `local` (default) | Windows named pipes, Linux Unix domain sockets | Same machine. Trust other processes running as your user. |
-| `lan` | QUIC with mutual TLS | Explicit endpoints. Generate a fresh pairing code with `Code::generate`. |
-| `discovery` | mDNS/DNS-SD | Optional candidate discovery on a chosen interface. |
+| `local` (default) | Windows named pipes | Access is limited to the creating user and SYSTEM. Remote clients are rejected. The client checks the server’s Windows session ID. |
+| `local` (default) | Linux Unix domain sockets | Both ends check the peer UID against their own effective UID. |
+| `lan` | QUIC with mutual TLS | Use `Code::generate` for a random 12-character pairing code. Optionally pin a peer with `Credentials::pinned` using its `PeerId` (SHA-256 of the certificate’s public key in SPKI DER form). |
+| `discovery` | mDNS/DNS-SD | Finds unauthenticated candidates on a chosen interface. Verify the peer when connecting. |
+
+Local IPC assumes you trust other processes running as your user. For LAN examples, see [direct QUIC](https://github.com/usagi/un-link/blob/main/examples/interop.rs) (`lan`) and [discovery and reconnect](https://github.com/usagi/un-link/blob/main/examples/lan_check.rs) (`lan,discovery`).
 
 Discovery results are unauthenticated. Verify the peer before acting on a candidate. A shared code admits the whole group. Use a persistent identity and a verified peer ID for a pinned connection. LAN commands require explicit opt-in with `serve_with_commands`. Keep pairing codes and private keys out of logs.
 
-UNLink carries bytes. Your application defines the payload, its lifetime and how to recover missed changes. Existing Zenoh, UNMF/Z and UNAA/Z endpoints require an explicit migration.
+UNLink carries bytes. Your application defines the payload, its lifetime and how to recover missed changes. UNLink is the migration target for U.N. applications using UNMF, UNMF/Z and UNAA/Z. Migrate both endpoints explicitly. UNLink does not translate legacy payloads or automatically switch to a legacy transport.
 
 ## 日本語ガイド
+
+UNLinkはUNMF・UNMF/Z・UNAA/Zを使うアプリの移行先として設計した。送受信の両端で移行が必要になる。データ形式の変換や旧方式への自動切り替えは行わない。
 
 1. 手元で試すには、このリポジトリで `cargo run --example local` を実行する。2つの購読者が同じ首の向きを受け取る。
 2. アプリを分けるときは、送信側と受信側で接続先名とトピック名を合わせる。例の接続先名には実行ごとに異なるプロセス番号を使っている。
